@@ -11,14 +11,16 @@ import dev.detekt.api.Rule
 import dev.detekt.api.config
 import dev.detekt.psi.isPartOf
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbols
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.containingSymbol
 import org.jetbrains.kotlin.kdoc.psi.impl.KDocTag
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtDeclaration
@@ -165,14 +167,13 @@ class UnusedImport(config: Config) :
         }
 
         @Suppress("ClassOrdering")
+        context(_: KaSession)
         private val KaSymbol.fqNamesForImport: Set<FqName>
             get() = when (this) {
                 is KaClassLikeSymbol ->
                     setOfNotNull(
                         when {
-                            this is KaClassSymbol && classKind == KaClassKind.COMPANION_OBJECT ->
-                                classId?.outerClassId
-
+                            isCompanionObject() -> classId?.outerClassId
                             else -> classId
                         }?.asSingleFqName()
                     )
@@ -181,6 +182,17 @@ class UnusedImport(config: Config) :
 
                 else -> emptySet()
             }
+
+        /**
+         * Doesn't use [KaClassSymbol.classKind] because it throws for the class of an enum entry with a body
+         * that comes from a library (#9998).
+         */
+        context(_: KaSession)
+        private fun KaClassLikeSymbol.isCompanionObject(): Boolean {
+            val classId = classId ?: return false
+            val containingClass = containingSymbol as? KaNamedClassSymbol ?: return false
+            return containingClass.companionObject?.classId == classId
+        }
 
         private fun KaCallableSymbol.callableFqNamesForImport(): Set<FqName> {
             val callableFqName = callableId?.asSingleFqName() ?: return emptySet()

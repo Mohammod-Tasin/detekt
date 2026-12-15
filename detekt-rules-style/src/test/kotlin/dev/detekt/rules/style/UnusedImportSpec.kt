@@ -1065,4 +1065,16 @@ class UnusedImportSpec(val env: KotlinEnvironmentContainer) {
             .singleElement()
             .hasMessage("The import 'java.util.GregorianCalendar.YEAR' is unused.")
     }
+
+    @Test
+    fun `does not crash on enum entry with a body from an internal enum in a library - #9998`() {
+        val mainFile =
+            """
+            import dev.detekt.rules.style.InternalEnumWithEntryBody.WITH_BODY
+
+            val value = WITH_BODY
+            """.trimIndent()
+
+        assertThat(subject.lintWithContext(env, mainFile, allowCompilationErrors = true)).isEmpty()
+    }
 }
